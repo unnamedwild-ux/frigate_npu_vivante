@@ -1,0 +1,26 @@
+services:
+  frigate:
+    container_name: frigate
+    image: ghcr.io/blakeblackshear/frigate:stable
+    restart: unless-stopped
+    privileged: true                 # needed for /dev/vipcore access
+    shm_size: 256mb
+    devices:
+      - /dev/vipcore:/dev/vipcore     # the Vivante NPU device node
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /home/radxa/frigate:/config
+      - /mnt/video/Frigate:/media/frigate   # recordings (NFS share, optional)
+      - /tmp/frigate_cache:/tmp/cache
+      # ── Vivante NPU: detector plugin + VIPLite runtime libs ──
+      - /home/radxa/frigate/vivante.py:/opt/frigate/frigate/detectors/plugins/vivante.py:ro
+      # VIPLite libs come from the board OS (npu-runtime pkg) — see files/npu_libs/OBTAIN.md
+      - /usr/lib/libNBGlinker.so:/usr/lib/libNBGlinker.so:ro
+      - /usr/lib/libVIPhal.so:/usr/lib/libVIPhal.so:ro
+    ports:
+      - "5000:5000"
+      - "8554:8554"
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+    environment:
+      PLUS_API_KEY: YOUR_FRIGATE_PLUS_API_KEY   # only if you use Frigate+

@@ -1,0 +1,84 @@
+# Frigate NVR config — Radxa Cubie A7A + Vivante (VIP9000) NPU detector
+# Only the NPU-relevant parts are essential; cameras/record/etc. are examples.
+# SECRETS REDACTED: replace YOUR_* placeholders before use.
+
+mqtt:
+  enabled: false
+
+# ─── NPU detector ────────────────────────────────────────────────────────────
+# Custom "vivante" detector plugin (files/vivante.py). Runs the compiled NBG on
+# the Allwinner/Vivante NPU via the VIPLite 2.0 driver (libNBGlinker.so).
+detectors:
+  vivante:
+    type: vivante
+    device: /dev/vipcore
+
+model:
+  path: /config/models/ed955_int16_0x1000003b.nb   # the NBG (a733 / chip 0x1000003B)
+  width: 320
+  height: 320
+  input_tensor: nhwc            # plugin feeds NHWC uint8 (NPU input is NHWC RGB)
+  input_pixel_format: rgb
+  labelmap_path: /config/models/ed955_labels.txt    # 41-class map (see file)
+
+# Track list — only these labels become tracked objects/events.
+# ed955 knows 41 classes; add more here if you want them tracked.
+objects:
+  track:
+    - person
+    - car
+  # int16 NBG scores are ~float-level; these thresholds give margin for
+  # small/distant objects. Tune to taste.
+  filters:
+    person: { min_score: 0.4, threshold: 0.6 }
+    car:    { min_score: 0.4, threshold: 0.6 }
+
+# Optional native CPU pipelines (independent of the NPU)
+lpr:               # license-plate recognition (triggered by 'car')
+  enabled: true
+  model_size: small
+  device: CPU
+face_recognition:  # triggered by 'person'
+  enabled: true
+  model_size: small
+  device: CPU
+
+go2rtc:
+  streams:
+    cam1_1: [ rtsp://admin:YOUR_CAM_PASSWORD@<cam1-ip>:554/ch01/0 ]
+    cam1_2: [ rtsp://admin:YOUR_CAM_PASSWORD@<cam1-ip>:554/ch01/1 ]
+    cam2_1: [ rtsp://admin:YOUR_CAM_PASSWORD@<cam2-ip>:554/ch01/0 ]
+    cam2_2: [ rtsp://admin:YOUR_CAM_PASSWORD@<cam2-ip>:554/ch01/1 ]
+
+ffmpeg:
+  global_args: [-hide_banner, -loglevel, warning]
+  input_args: preset-rtsp-restream-low-latency
+  output_args:
+    record: preset-record-generic
+
+record:
+  enabled: true
+  alerts:     { retain: { days: 7 } }
+  detections: { retain: { days: 7 } }
+  continuous: { days: 0 }
+  motion:     { days: 30 }
+
+snapshots:
+  enabled: true
+  retain: { default: 7 }
+
+cameras:
+  Gate1:
+    ffmpeg:
+      inputs:
+        - { path: rtsp://127.0.0.1:8554/cam1_1, roles: [record] }
+        - { path: rtsp://127.0.0.1:8554/cam1_2, roles: [detect] }
+    detect: { width: 1280, height: 720, fps: 5, enabled: true }
+  Gate2:
+    ffmpeg:
+      inputs:
+        - { path: rtsp://127.0.0.1:8554/cam2_1, roles: [record] }
+        - { path: rtsp://127.0.0.1:8554/cam2_2, roles: [detect] }
+    detect: { width: 1280, height: 720, fps: 5, enabled: true }
+
+version: 0.17-0
